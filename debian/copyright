@@ -1,0 +1,6 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: ubuntu-upd
+
+Files: *
+Copyright: 2025-2026 alanjmrt94 <alanjmartinez94@gmail.com>
+License: MIT

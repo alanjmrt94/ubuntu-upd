@@ -1,0 +1,3 @@
+# Alias de ubuntu-upd. El archivo de usuario (~/.config/ubuntu-upd/aliases) pisa este.
+ENABLE_SHORT_ALIAS=1
+ENABLE_UPDATE_ALIAS=0

@@ -1,0 +1,54 @@
+.TH UBUNTU-UPD 1 "Diciembre 2026" "ubuntu-upd @VERSION@" "Órdenes de usuario"
+.SH NOMBRE
+ubuntu-upd \- actualiza APT, Flatpak, Snap, firmware y tools de usuario detectadas
+.SH SINOPSIS
+.B ubuntu-upd
+[\fIopciones\fR]
+.RI [ status | config | update ]
+.SH DESCRIPCIÓN
+.B ubuntu-upd
+detecta plugins instalados (APT, Flatpak, Snap, firmware, rustup, uv, cargo,
+npm, pnpm, nvm, pipx, Spicetify) y omite los que no están.
+La interfaz sigue el idioma del sistema (español o inglés).
+.PP
+Los alias
+.B upd
+y
+.B update
+se instalan solo si esos nombres están libres y habilitados.
+.B update
+queda apagado salvo
+.B ENABLE_UPDATE_ALIAS=1.
+.SH OPCIONES
+.TP
+.BR \-h ", " \-\-help ", " help
+Muestra la ayuda.
+.TP
+.B \-\-dry-run
+Muestra las acciones sin aplicarlas.
+.TP
+.BR \-y ", " \-\-yes
+No pide confirmación.
+.TP
+.B status
+Muestra plugins detectados y la configuración actual.
+.TP
+.BR config ", " configure
+Edita plugins, confirmaciones e idioma de la UI.
+.SH ARCHIVOS
+.TP
+.I /etc/ubuntu-upd/config
+Valores por defecto del paquete.
+.TP
+.I ~/.config/ubuntu-upd/config
+Configuración del usuario.
+.TP
+.I /etc/ubuntu-upd/aliases
+Flags de alias.
+.SH VÉASE TAMBIÉN
+.BR apt (8),
+.BR flatpak (1),
+.BR snap (8),
+.BR fwupdmgr (1)
+.SH AUTOR
+alanjmrt94

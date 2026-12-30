@@ -1,0 +1,1354 @@
+#!/usr/bin/env bash
+# Actualización general de Ubuntu + tools detectadas.
+# No incluye: mainline automático, GNOME extensions, ni daemon-reload suelto.
+set -euo pipefail
+
+DRY_RUN=0
+ASSUME_YES=0
+STATUS_ONLY=0
+CONFIG_ONLY=0
+FAILED=0
+SKIPPED=0
+OK=0
+SKIP_NOTES=()
+FAIL_NOTES=()
+
+UI_LANG_CFG=auto
+CONFIRM_UPDATE=1
+CONFIRM_MUTATE=1
+ENABLE_APT=1
+ENABLE_FLATPAK=1
+ENABLE_SNAP=1
+ENABLE_FWUPD=1
+ENABLE_RUSTUP=1
+ENABLE_UV=1
+ENABLE_CARGO=1
+ENABLE_NPM=1
+ENABLE_PNPM=1
+ENABLE_NVM=1
+ENABLE_PIPX=1
+ENABLE_SPICETIFY=1
+
+PLUGINS=(apt flatpak snap fwupd rustup uv cargo npm pnpm nvm pipx spicetify)
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+USER_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/ubuntu-upd"
+USER_CONFIG_FILE="$USER_CONFIG_DIR/config"
+
+# --- i18n ---
+declare -A MSG_ES MSG_EN
+
+init_messages() {
+  MSG_ES[usage]=$'Uso: ubuntu-upd [opciones] [status|update|config]\n\n  (sin args) | update   Actualiza los plugins habilitados y detectados\n  status                Muestra versión, leyenda y configuración actual\n  config                Configura plugins y confirmaciones\n  help                  Muestra esta ayuda\n\nOpciones:\n  --dry-run             Muestra qué haría cada plugin, sin cambiar nada\n  -y, --yes             No pedir confirmación'
+  MSG_EN[usage]=$'Usage: ubuntu-upd [options] [status|update|config]\n\n  (no args) | update    Update enabled and detected plugins\n  status                Show version, legend and current configuration\n  config                Configure plugins and confirmations\n  help                  Show this help\n\nOptions:\n  --dry-run             Show what each plugin would do, without changing anything\n  -y, --yes             Do not ask for confirmation'
+
+  MSG_ES[unknown_opt]="Opción desconocida: %s"
+  MSG_EN[unknown_opt]="Unknown option: %s"
+  MSG_ES[intro_title]="ubuntu-upd — actualizador del sistema"
+  MSG_EN[intro_title]="ubuntu-upd — system updater"
+  MSG_ES[intro_version]="Versión %s"
+  MSG_EN[intro_version]="Version %s"
+  MSG_ES[intro_blurb]="Actualiza Ubuntu y las herramientas detectadas. Omite lo que no está instalado."
+  MSG_EN[intro_blurb]="Updates Ubuntu and detected tools. Skips what is not installed."
+  MSG_ES[legend_title]="Cada línea indica si ese plugin entra en esta corrida:"
+  MSG_EN[legend_title]="Each line shows whether that plugin will run this time:"
+  MSG_ES[legend_yes]="  sí                      habilitado y detectado"
+  MSG_EN[legend_yes]="  yes                     enabled and detected"
+  MSG_ES[legend_missing]="  ignorado (no detectado) habilitado, pero no está instalado"
+  MSG_EN[legend_missing]="  ignored (not detected)  enabled, but not installed"
+  MSG_ES[legend_disabled]="  no                      apagado en la config (esté o no instalado)"
+  MSG_EN[legend_disabled]="  no                      turned off in the config (installed or not)"
+  MSG_ES[status_title]="Configuración actual"
+  MSG_EN[status_title]="Current configuration"
+  MSG_ES[yes]="sí"
+  MSG_EN[yes]="yes"
+  MSG_ES[no]="no"
+  MSG_EN[no]="no"
+  MSG_ES[not_detected]="ignorado (no detectado)"
+  MSG_EN[not_detected]="ignored (not detected)"
+  MSG_ES[disabled]="no"
+  MSG_EN[disabled]="no"
+  MSG_ES[cfg_missing]="no (no detectado)"
+  MSG_EN[cfg_missing]="no (not detected)"
+
+  MSG_ES[ask_update_or_modify]="¿Iniciar la actualización?"
+  MSG_EN[ask_update_or_modify]="Start the update?"
+  MSG_ES[hint_update_or_modify]="[s/N/m]"
+  MSG_EN[hint_update_or_modify]="[y/N/m]"
+  MSG_ES[mutate_warn_1]="Acciones que pueden mutar el sistema: apt upgrade/purge rc, flatpak uninstall --unused,"
+  MSG_EN[mutate_warn_1]="Actions that can change the system: apt upgrade/purge rc, flatpak uninstall --unused,"
+  MSG_ES[mutate_warn_2]="snap remove de revisiones disabled, killall snap-store, fwupdmgr update."
+  MSG_EN[mutate_warn_2]="snap remove of disabled revisions, killall snap-store, fwupdmgr update."
+  MSG_ES[ask_mutate]="¿Seguir con esas acciones?"
+  MSG_EN[ask_mutate]="Continue with those actions?"
+  MSG_ES[hint_yes_no]="[s/N]"
+  MSG_EN[hint_yes_no]="[y/N]"
+  MSG_ES[hint_mutate]="[s/N/a]"
+  MSG_EN[hint_mutate]="[y/N/a]"
+  MSG_ES[mutate_always_hint]="a = no volver a preguntar"
+  MSG_EN[mutate_always_hint]="a = do not ask again"
+  MSG_ES[mutate_always_saved]="No se volverá a preguntar. Guardado en %s"
+  MSG_EN[mutate_always_saved]="This will not be asked again. Saved to %s"
+  MSG_ES[cancelled]="Cancelado."
+  MSG_EN[cancelled]="Cancelled."
+
+  MSG_ES[summary]="Resumen"
+  MSG_EN[summary]="Summary"
+  MSG_ES[summary_counts]="plugins ok=%s omitidos=%s fallidos=%s"
+  MSG_EN[summary_counts]="plugins ok=%s skipped=%s failed=%s"
+  MSG_ES[summary_skipped]="Omitidos:"
+  MSG_EN[summary_skipped]="Skipped:"
+  MSG_ES[summary_failed]="Fallidos:"
+  MSG_EN[summary_failed]="Failed:"
+  MSG_ES[reboot]="--- Reboot ---"
+  MSG_EN[reboot]="--- Reboot ---"
+  MSG_ES[reboot_needed]="HACE FALTA REINICIAR"
+  MSG_EN[reboot_needed]="REBOOT REQUIRED"
+  MSG_ES[reboot_ok]="No se requiere reboot"
+  MSG_EN[reboot_ok]="No reboot required"
+  MSG_ES[apt_upgradable]="--- APT aún upgradables ---"
+  MSG_EN[apt_upgradable]="--- APT still upgradable ---"
+  MSG_ES[none]="(ninguno)"
+  MSG_EN[none]="(none)"
+  MSG_ES[done_title]="Listo"
+  MSG_EN[done_title]="Done"
+  MSG_ES[done]="ubuntu-upd terminó."
+  MSG_EN[done]="ubuntu-upd finished."
+
+  MSG_ES[skip_missing]="%s: no instalado"
+  MSG_EN[skip_missing]="%s: not installed"
+  MSG_ES[skip_disabled]="%s: deshabilitado en la configuración"
+  MSG_EN[skip_disabled]="%s: disabled in configuration"
+  MSG_ES[skip_spicetify]="Spicetify: omitido (no está instalado spicetify y/o spotify)"
+  MSG_EN[skip_spicetify]="Spicetify: skipped (spicetify and/or spotify is not installed)"
+
+  MSG_ES[cfg_title]="Configuración"
+  MSG_EN[cfg_title]="Configuration"
+  MSG_ES[cfg_saved]="Configuración guardada en %s"
+  MSG_EN[cfg_saved]="Configuration saved to %s"
+  MSG_ES[cfg_not_saved]="No se guardaron cambios."
+  MSG_EN[cfg_not_saved]="No changes saved."
+  MSG_ES[cfg_current]="Configuración actual (%s):"
+  MSG_EN[cfg_current]="Current configuration (%s):"
+  MSG_ES[cfg_plugins]="Plugins (instalado / se actualizará):"
+  MSG_EN[cfg_plugins]="Plugins (installed / will update):"
+  MSG_ES[cfg_confirm_update]="Pedir confirmación para actualizar"
+  MSG_EN[cfg_confirm_update]="Ask before updating"
+  MSG_ES[cfg_confirm_mutate]="Pedir confirmación para acciones que mutan el sistema"
+  MSG_EN[cfg_confirm_mutate]="Ask before actions that change the system"
+  MSG_ES[cfg_lang]="Idioma de la interfaz"
+  MSG_EN[cfg_lang]="Interface language"
+  MSG_ES[cfg_save]="guardar"
+  MSG_EN[cfg_save]="save"
+  MSG_ES[cfg_quit]="salir"
+  MSG_EN[cfg_quit]="quit"
+  MSG_ES[cfg_toggle]="Número para cambiar un plugin, c/d/i para confirmaciones e idioma, g guardar, 0 salir"
+  MSG_EN[cfg_toggle]="Number to toggle a plugin, c/d/i for confirmations and language, g save, 0 quit"
+  MSG_ES[cfg_prompt]="Opción: "
+  MSG_EN[cfg_prompt]="Choice: "
+  MSG_ES[cfg_invalid]="Opción inválida."
+  MSG_EN[cfg_invalid]="Invalid choice."
+  MSG_ES[cfg_need_tty]="config interactivo necesita una terminal. Mostrando la config actual."
+  MSG_EN[cfg_need_tty]="Interactive config needs a terminal. Showing the current config."
+  MSG_ES[on]="sí"
+  MSG_EN[on]="yes"
+  MSG_ES[off]="no"
+  MSG_EN[off]="no"
+  MSG_ES[lang_auto]="auto"
+  MSG_EN[lang_auto]="auto"
+  MSG_ES[will_run]="sí"
+  MSG_EN[will_run]="yes"
+  MSG_ES[will_not]="no"
+  MSG_EN[will_not]="no"
+
+  MSG_ES[apt_fail_update]="APT: update falló"
+  MSG_EN[apt_fail_update]="APT: update failed"
+  MSG_ES[apt_fail_upgrade]="APT: upgrade falló"
+  MSG_EN[apt_fail_upgrade]="APT: upgrade failed"
+  MSG_ES[apt_no_rc]="APT: sin paquetes residuales (rc)"
+  MSG_EN[apt_no_rc]="APT: no residual packages (rc)"
+  MSG_ES[apt_purge_rc]="APT: purgando residuales: %s"
+  MSG_EN[apt_purge_rc]="APT: purging residuals: %s"
+  MSG_ES[apt_dry_purge]="dry-run: purge residuales rc + apt clean"
+  MSG_EN[apt_dry_purge]="dry-run: purge residual rc packages + apt clean"
+  MSG_ES[flatpak_fail]="Flatpak: update falló"
+  MSG_EN[flatpak_fail]="Flatpak: update failed"
+  MSG_ES[snap_fail]="Snap: refresh falló"
+  MSG_EN[snap_fail]="Snap: refresh failed"
+  MSG_ES[snap_remove_rev]="Snap: eliminando revisión disabled %s rev %s"
+  MSG_EN[snap_remove_rev]="Snap: removing disabled revision %s rev %s"
+  MSG_ES[fwupd_fail_refresh]="Firmware: refresh falló"
+  MSG_EN[fwupd_fail_refresh]="Firmware: refresh failed"
+  MSG_ES[fwupd_fail_update]="Firmware: update falló"
+  MSG_EN[fwupd_fail_update]="Firmware: update failed"
+  MSG_ES[rustup_fail]="rustup: update falló"
+  MSG_EN[rustup_fail]="rustup: update failed"
+  MSG_ES[uv_fail]="uv: self update falló"
+  MSG_EN[uv_fail]="uv: self update failed"
+  MSG_ES[cargo_fail]="cargo: install-update falló"
+  MSG_EN[cargo_fail]="cargo: install-update failed"
+  MSG_ES[cargo_no_update]="cargo: sin cargo-update; rustup ya cubre el toolchain"
+  MSG_EN[cargo_no_update]="cargo: cargo-update missing; rustup already covers the toolchain"
+  MSG_ES[npm_fail]="npm: update -g falló"
+  MSG_EN[npm_fail]="npm: update -g failed"
+  MSG_ES[pnpm_fail]="pnpm: update falló"
+  MSG_EN[pnpm_fail]="pnpm: update failed"
+  MSG_ES[nvm_present]="presente"
+  MSG_EN[nvm_present]="present"
+  MSG_ES[nvm_no_switch]="nvm: no se cambia de versión Node automáticamente"
+  MSG_EN[nvm_no_switch]="nvm: Node version is not changed automatically"
+  MSG_ES[pipx_fail]="pipx: upgrade-all falló"
+  MSG_EN[pipx_fail]="pipx: upgrade-all failed"
+
+  MSG_ES[spice_no_share]="Spicetify: no se encontró el directorio de Spotify (deb/snap/flatpak)"
+  MSG_EN[spice_no_share]="Spicetify: Spotify directory not found (deb/snap/flatpak)"
+  MSG_ES[spice_nowrite]="Spicetify: no hay permiso de escritura en %s."
+  MSG_EN[spice_nowrite]="Spicetify: no write permission on %s."
+  MSG_ES[spice_nochmod]="Spicetify: no se hace chmod automático. Ajustá permisos del árbol Spotify y reintentá."
+  MSG_EN[spice_nochmod]="Spicetify: automatic chmod is not applied. Fix Spotify tree permissions and retry."
+  MSG_ES[spice_dry_perm]="dry-run: se omitiría Spicetify hasta que %s sea escribible"
+  MSG_EN[spice_dry_perm]="dry-run: Spicetify would be skipped until %s is writable"
+  MSG_ES[spice_mkt_release]="Spicetify: no se pudo leer el release de Marketplace"
+  MSG_EN[spice_mkt_release]="Spicetify: could not read the Marketplace release"
+  MSG_ES[spice_mkt_digest]="Spicetify: Marketplace %s desde release firmado por digest GitHub"
+  MSG_EN[spice_mkt_digest]="Spicetify: Marketplace %s from GitHub digest-signed release"
+  MSG_ES[spice_mkt_dry]="dry-run: descargar marketplace.zip de %s %s y verificar sha256"
+  MSG_EN[spice_mkt_dry]="dry-run: download marketplace.zip from %s %s and verify sha256"
+  MSG_ES[spice_mkt_nodigest]="Spicetify: Marketplace %s no publica marketplace.zip con digest"
+  MSG_EN[spice_mkt_nodigest]="Spicetify: Marketplace %s does not publish marketplace.zip with a digest"
+  MSG_ES[spice_mkt_bad]="Spicetify: falló la descarga o el checksum de Marketplace"
+  MSG_EN[spice_mkt_bad]="Spicetify: Marketplace download or checksum failed"
+  MSG_ES[spice_mkt_zip]="Spicetify: el zip de Marketplace no trae marketplace-dist"
+  MSG_EN[spice_mkt_zip]="Spicetify: Marketplace zip does not contain marketplace-dist"
+  MSG_ES[spice_cli_release]="Spicetify: no se pudo leer el release del CLI"
+  MSG_EN[spice_cli_release]="Spicetify: could not read the CLI release"
+  MSG_ES[spice_cli_arch]="Spicetify: no hay asset Linux pineado para esta arquitectura"
+  MSG_EN[spice_cli_arch]="Spicetify: no pinned Linux asset for this architecture"
+  MSG_ES[spice_cli_asset]="Spicetify: CLI %s asset %s"
+  MSG_EN[spice_cli_asset]="Spicetify: CLI %s asset %s"
+  MSG_ES[spice_cli_dry]="dry-run: descargar %s y verificar sha256"
+  MSG_EN[spice_cli_dry]="dry-run: download %s and verify sha256"
+  MSG_ES[spice_cli_nodigest]="Spicetify: el release %s no publica %s con digest"
+  MSG_EN[spice_cli_nodigest]="Spicetify: release %s does not publish %s with a digest"
+  MSG_ES[spice_cli_bad]="Spicetify: falló la descarga o el checksum del CLI"
+  MSG_EN[spice_cli_bad]="Spicetify: CLI download or checksum failed"
+  MSG_ES[spice_cli_bin]="Spicetify: el tarball no contiene el binario spicetify"
+  MSG_EN[spice_cli_bin]="Spicetify: tarball does not contain the spicetify binary"
+  MSG_ES[spice_cli_nowrite]="Spicetify: no hay permiso de escritura en %s"
+  MSG_EN[spice_cli_nowrite]="Spicetify: no write permission on %s"
+  MSG_ES[spice_mkt_ver]="Spicetify: no se pudo consultar la versión de Marketplace"
+  MSG_EN[spice_mkt_ver]="Spicetify: could not query the Marketplace version"
+  MSG_ES[spice_mkt_current]="Spicetify Marketplace ya está en %s"
+  MSG_EN[spice_mkt_current]="Spicetify Marketplace is already at %s"
+  MSG_ES[spice_mkt_upd]="Spicetify: actualizando Marketplace (%s → %s)"
+  MSG_EN[spice_mkt_upd]="Spicetify: updating Marketplace (%s → %s)"
+  MSG_ES[spice_fail_perm]="Spicetify: permisos"
+  MSG_EN[spice_fail_perm]="Spicetify: permissions"
+  MSG_ES[spice_cli_vers]="Spicetify CLI local: %s  remoto: %s"
+  MSG_EN[spice_cli_vers]="Spicetify CLI local: %s  remote: %s"
+  MSG_ES[spice_dry_cli]="dry-run: spicetify update (fallback release CLI pineado si no sube)"
+  MSG_EN[spice_dry_cli]="dry-run: spicetify update (pinned CLI release fallback if it does not bump)"
+  MSG_ES[spice_cli_reinstall]="Spicetify: el CLI sigue en %s; reinstalando desde el release pineado"
+  MSG_EN[spice_cli_reinstall]="Spicetify: CLI is still %s; reinstalling from the pinned release"
+  MSG_ES[spice_cli_bump]="Spicetify CLI: %s → %s"
+  MSG_EN[spice_cli_bump]="Spicetify CLI: %s → %s"
+  MSG_ES[spice_cli_same]="Spicetify CLI ya está en %s"
+  MSG_EN[spice_cli_same]="Spicetify CLI is already at %s"
+  MSG_ES[spice_mkt_fail]="Spicetify: Marketplace no se actualizó"
+  MSG_EN[spice_mkt_fail]="Spicetify: Marketplace was not updated"
+  MSG_ES[spice_broken]="Spicetify: parche desactualizado o roto; reaplicando"
+  MSG_EN[spice_broken]="Spicetify: patch outdated or broken; reapplying"
+  MSG_ES[spice_dry_apply]="dry-run: spicetify restore && spicetify backup apply"
+  MSG_EN[spice_dry_apply]="dry-run: spicetify restore && spicetify backup apply"
+  MSG_ES[spice_apply_fail]="Spicetify: apply falló"
+  MSG_EN[spice_apply_fail]="Spicetify: apply failed"
+  MSG_ES[spice_apply_ok]="Spicetify: apply OK (reiniciá Spotify si estaba abierto)"
+  MSG_EN[spice_apply_ok]="Spicetify: apply OK (restart Spotify if it was open)"
+  MSG_ES[spice_nochange]="Spicetify: sin cambios necesarios"
+  MSG_EN[spice_nochange]="Spicetify: no changes needed"
+}
+
+current_lang() {
+  local forced="${UI_LANG_CFG:-auto}" loc="" part=""
+  if [[ "$forced" == "es" || "$forced" == "en" ]]; then
+    printf '%s\n' "$forced"
+    return 0
+  fi
+  for part in "${LANGUAGE:-}" "${LC_ALL:-}" "${LC_MESSAGES:-}" "${LANG:-}"; do
+    part="${part%%:*}"
+    part="${part%%.*}"
+    if [[ -n "$part" && "$part" != "C" && "$part" != "POSIX" ]]; then
+      loc="$part"
+      break
+    fi
+  done
+  if [[ -z "$loc" && -r /etc/default/locale ]]; then
+    loc="$(awk -F= '/^LANG=/{gsub(/"/, "", $2); print $2; exit}' /etc/default/locale)"
+    loc="${loc%%.*}"
+  fi
+  loc="${loc,,}"
+  case "$loc" in
+    es*) printf 'es\n' ;;
+    *) printf 'en\n' ;;
+  esac
+}
+
+t() {
+  local key="$1" lang
+  lang="$(current_lang)"
+  if [[ "$lang" == "es" ]]; then
+    printf '%s' "${MSG_ES[$key]:-$key}"
+  else
+    printf '%s' "${MSG_EN[$key]:-$key}"
+  fi
+}
+
+say() {
+  local key="$1" fmt
+  shift
+  fmt="$(t "$key")"
+  if [[ $# -eq 0 ]]; then
+    printf '%s\n' "$fmt"
+  else
+    # shellcheck disable=SC2059
+    printf -- "$fmt\n" "$@"
+  fi
+}
+
+section() {
+  printf '\n=== %s ===\n' "$1"
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+app_version() {
+  local cand
+  for cand in \
+    "$SCRIPT_DIR/VERSION" \
+    "$SCRIPT_DIR/../share/doc/ubuntu-upd/VERSION" \
+    "/usr/local/share/doc/ubuntu-upd/VERSION" \
+    "/usr/share/doc/ubuntu-upd/VERSION"
+  do
+    if [[ -f "$cand" ]]; then
+      tr -d '[:space:]' <"$cand"
+      printf '\n'
+      return 0
+    fi
+  done
+  printf '?\n'
+}
+
+print_intro() {
+  echo
+  say intro_title
+  say intro_version "$(app_version)"
+  echo
+  say intro_blurb
+}
+
+print_legend() {
+  echo
+  say legend_title
+  say legend_yes
+  say legend_missing
+  say legend_disabled
+}
+
+run() {
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    printf 'dry-run:'
+    printf ' %q' "$@"
+    printf '\n'
+    return 0
+  fi
+  "$@"
+}
+
+# --- config ---
+plugin_enable_var() {
+  case "$1" in
+    apt) printf 'ENABLE_APT\n' ;;
+    flatpak) printf 'ENABLE_FLATPAK\n' ;;
+    snap) printf 'ENABLE_SNAP\n' ;;
+    fwupd) printf 'ENABLE_FWUPD\n' ;;
+    rustup) printf 'ENABLE_RUSTUP\n' ;;
+    uv) printf 'ENABLE_UV\n' ;;
+    cargo) printf 'ENABLE_CARGO\n' ;;
+    npm) printf 'ENABLE_NPM\n' ;;
+    pnpm) printf 'ENABLE_PNPM\n' ;;
+    nvm) printf 'ENABLE_NVM\n' ;;
+    pipx) printf 'ENABLE_PIPX\n' ;;
+    spicetify) printf 'ENABLE_SPICETIFY\n' ;;
+  esac
+}
+
+plugin_label() {
+  case "$1" in
+    apt) printf 'apt\n' ;;
+    flatpak) printf 'flatpak\n' ;;
+    snap) printf 'snap\n' ;;
+    fwupd) printf 'fwupdmgr\n' ;;
+    rustup) printf 'rustup\n' ;;
+    uv) printf 'uv\n' ;;
+    cargo) printf 'cargo\n' ;;
+    npm) printf 'npm\n' ;;
+    pnpm) printf 'pnpm\n' ;;
+    nvm) printf 'nvm\n' ;;
+    pipx) printf 'pipx\n' ;;
+    spicetify) printf 'spicetify\n' ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+plugin_enabled() {
+  local var
+  var="$(plugin_enable_var "$1")"
+  [[ "${!var}" == "1" ]]
+}
+
+set_plugin_enabled() {
+  local var
+  var="$(plugin_enable_var "$1")"
+  printf -v "$var" '%s' "$2"
+}
+
+apply_kv() {
+  local key="$1" val="$2"
+  case "$key" in
+    UI_LANG)
+      case "$val" in
+        auto|es|en) UI_LANG_CFG="$val" ;;
+      esac
+      ;;
+    CONFIRM_UPDATE|CONFIRM_MUTATE|ENABLE_APT|ENABLE_FLATPAK|ENABLE_SNAP|ENABLE_FWUPD|ENABLE_RUSTUP|ENABLE_UV|ENABLE_CARGO|ENABLE_NPM|ENABLE_PNPM|ENABLE_NVM|ENABLE_PIPX|ENABLE_SPICETIFY)
+      if [[ "$val" == "0" || "$val" == "1" ]]; then
+        printf -v "$key" '%s' "$val"
+      fi
+      ;;
+  esac
+}
+
+load_config_file() {
+  local file="$1" line key val
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+    key="${line%%=*}"
+    val="${line#*=}"
+    key="${key%"${key##*[![:space:]]}"}"
+    key="${key#"${key%%[![:space:]]*}"}"
+    val="${val%"${val##*[![:space:]]}"}"
+    val="${val#"${val%%[![:space:]]*}"}"
+    apply_kv "$key" "$val"
+  done <"$file"
+}
+
+load_config() {
+  load_config_file "$SCRIPT_DIR/config/defaults"
+  load_config_file /etc/ubuntu-upd/config
+  load_config_file "$USER_CONFIG_FILE"
+}
+
+save_config() {
+  mkdir -p "$USER_CONFIG_DIR"
+  chmod 700 "$USER_CONFIG_DIR" 2>/dev/null || true
+  cat >"$USER_CONFIG_FILE" <<EOF
+# Configuración de usuario de ubuntu-upd
+UI_LANG=$UI_LANG_CFG
+CONFIRM_UPDATE=$CONFIRM_UPDATE
+CONFIRM_MUTATE=$CONFIRM_MUTATE
+ENABLE_APT=$ENABLE_APT
+ENABLE_FLATPAK=$ENABLE_FLATPAK
+ENABLE_SNAP=$ENABLE_SNAP
+ENABLE_FWUPD=$ENABLE_FWUPD
+ENABLE_RUSTUP=$ENABLE_RUSTUP
+ENABLE_UV=$ENABLE_UV
+ENABLE_CARGO=$ENABLE_CARGO
+ENABLE_NPM=$ENABLE_NPM
+ENABLE_PNPM=$ENABLE_PNPM
+ENABLE_NVM=$ENABLE_NVM
+ENABLE_PIPX=$ENABLE_PIPX
+ENABLE_SPICETIFY=$ENABLE_SPICETIFY
+EOF
+  chmod 600 "$USER_CONFIG_FILE" 2>/dev/null || true
+}
+
+print_config() {
+  local plugin detected enabled
+  say cfg_current "$USER_CONFIG_FILE"
+  printf 'UI_LANG=%s\n' "$UI_LANG_CFG"
+  printf 'CONFIRM_UPDATE=%s\n' "$CONFIRM_UPDATE"
+  printf 'CONFIRM_MUTATE=%s\n' "$CONFIRM_MUTATE"
+  for plugin in "${PLUGINS[@]}"; do
+    detected=0
+    plugin_detected "$plugin" && detected=1
+    enabled=0
+    plugin_enabled "$plugin" && enabled=1
+    printf '%s enabled=%s detected=%s\n' "$(plugin_label "$plugin")" "$enabled" "$detected"
+  done
+}
+
+# --- detección ---
+spotify_bin() {
+  if have spotify; then
+    command -v spotify
+    return 0
+  fi
+  if [[ -x /usr/share/spotify/spotify ]]; then
+    echo /usr/share/spotify/spotify
+    return 0
+  fi
+  if have flatpak && flatpak info com.spotify.Client >/dev/null 2>&1; then
+    echo "flatpak:com.spotify.Client"
+    return 0
+  fi
+  if have snap && snap list spotify >/dev/null 2>&1; then
+    echo "snap:spotify"
+    return 0
+  fi
+  return 1
+}
+
+plugin_detected() {
+  case "$1" in
+    apt) have apt ;;
+    flatpak) have flatpak ;;
+    snap) have snap ;;
+    fwupd) have fwupdmgr ;;
+    rustup) have rustup ;;
+    uv) have uv ;;
+    cargo) have cargo ;;
+    npm) have npm ;;
+    pnpm) have pnpm ;;
+    nvm) [[ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]] ;;
+    pipx) have pipx ;;
+    spicetify) have spicetify && spotify_bin >/dev/null ;;
+    *) return 1 ;;
+  esac
+}
+
+plugin_will_run() {
+  plugin_enabled "$1" && plugin_detected "$1"
+}
+
+status_value() {
+  local plugin="$1"
+  if ! plugin_enabled "$plugin"; then
+    t disabled
+  elif ! plugin_detected "$plugin"; then
+    t not_detected
+  else
+    t yes
+  fi
+}
+
+# --- prompts ---
+normalize_ans() {
+  local ans="${1:-}"
+  ans="${ans,,}"
+  ans="${ans#"${ans%%[![:space:]]*}"}"
+  ans="${ans%"${ans##*[![:space:]]}"}"
+  printf '%s\n' "$ans"
+}
+
+is_yes() {
+  case "$(normalize_ans "$1")" in
+    s|si|sí|y|yes) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_no() {
+  case "$(normalize_ans "$1")" in
+    n|no) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_modify() {
+  case "$(normalize_ans "$1")" in
+    m|mod|modificar|modify|config) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_always() {
+  case "$(normalize_ans "$1")" in
+    a|always|siempre) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+confirm_mutate() {
+  local ans
+  if [[ "$ASSUME_YES" -eq 1 || "$DRY_RUN" -eq 1 || "$CONFIRM_MUTATE" -eq 0 ]]; then
+    return 0
+  fi
+  say mutate_always_hint
+  printf '%s %s ' "$(t ask_mutate)" "$(t hint_mutate)"
+  read -r ans || return 1
+  if is_yes "$ans"; then
+    return 0
+  fi
+  if is_always "$ans"; then
+    CONFIRM_MUTATE=0
+    save_config
+    say mutate_always_saved "$USER_CONFIG_FILE"
+    return 0
+  fi
+  return 1
+}
+
+ask_update_or_modify() {
+  local ans
+  if [[ "$ASSUME_YES" -eq 1 || "$DRY_RUN" -eq 1 || "$CONFIRM_UPDATE" -eq 0 ]]; then
+    printf 'update\n'
+    return 0
+  fi
+  # El prompt va a stderr para no mezclarse con el resultado en stdout.
+  printf '%s %s ' "$(t ask_update_or_modify)" "$(t hint_update_or_modify)" >&2
+  read -r ans || {
+    printf 'cancel\n'
+    return 0
+  }
+  if is_yes "$ans"; then
+    printf 'update\n'
+  elif is_modify "$ans"; then
+    printf 'modify\n'
+  else
+    printf 'cancel\n'
+  fi
+}
+
+plugin_ok() { OK=$((OK + 1)); }
+plugin_skip() {
+  SKIPPED=$((SKIPPED + 1))
+  SKIP_NOTES+=("$1")
+  echo "$1"
+}
+plugin_fail() {
+  FAILED=$((FAILED + 1))
+  FAIL_NOTES+=("$1")
+  echo "$1" >&2
+}
+
+maybe_skip() {
+  local plugin="$1" label
+  label="$(plugin_label "$plugin")"
+  if ! plugin_enabled "$plugin"; then
+    plugin_skip "$(printf "$(t skip_disabled)" "$label")"
+    return 0
+  fi
+  if ! plugin_detected "$plugin"; then
+    if [[ "$plugin" == "spicetify" ]]; then
+      plugin_skip "$(t skip_spicetify)"
+    else
+      plugin_skip "$(printf "$(t skip_missing)" "$label")"
+    fi
+    return 0
+  fi
+  return 1
+}
+
+# --- Spicetify ---
+SPICETIFY_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/spicetify"
+SPICETIFY_MARKETPLACE_STAMP="$SPICETIFY_CONFIG_DIR/.marketplace-version"
+NEED_SPICETIFY_APPLY=0
+
+spotify_share_dir() {
+  local cand
+  if [[ -d /usr/share/spotify ]]; then
+    echo /usr/share/spotify
+    return 0
+  fi
+  if [[ -d /var/lib/snapd/snap/spotify/current/usr/share/spotify ]]; then
+    echo /var/lib/snapd/snap/spotify/current/usr/share/spotify
+    return 0
+  fi
+  for cand in \
+    "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/app/com.spotify.Client/current/active/files/extra/share/spotify" \
+    "/var/lib/flatpak/app/com.spotify.Client/current/active/files/extra/share/spotify"
+  do
+    if [[ -d "$cand" ]]; then
+      echo "$cand"
+      return 0
+    fi
+  done
+  return 1
+}
+
+ensure_spotify_writable() {
+  local share apps
+  share="$(spotify_share_dir)" || {
+    say spice_no_share
+    return 1
+  }
+  apps="$share/Apps"
+  if [[ -w "$share" && -w "$apps" ]]; then
+    return 0
+  fi
+  say spice_nowrite "$share"
+  say spice_nochmod
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    say spice_dry_perm "$share"
+  fi
+  return 1
+}
+
+spotify_version() {
+  local bin ver=""
+  bin="$(spotify_bin)" || { echo ""; return; }
+  case "$bin" in
+    flatpak:*)
+      ver="$(flatpak info --show-version com.spotify.Client 2>/dev/null || true)"
+      ;;
+    snap:*)
+      ver="$(snap list spotify 2>/dev/null | awk 'NR==2 { print $2 }')"
+      ;;
+    *)
+      ver="$(dpkg-query -W -f='${Version}' spotify-client 2>/dev/null || true)"
+      if [[ -z "$ver" ]]; then
+        ver="$(dpkg-query -W -f='${Version}' spotify 2>/dev/null || true)"
+      fi
+      ;;
+  esac
+  printf '%s\n' "$ver"
+}
+
+spicetify_backup_version() {
+  local ini="$SPICETIFY_CONFIG_DIR/config-xpui.ini"
+  [[ -f "$ini" ]] || { echo ""; return; }
+  awk -F' *= *' '
+    /^\[Backup\]/ { in_backup=1; next }
+    /^\[/ { in_backup=0 }
+    in_backup && $1 == "version" { print $2; exit }
+  ' "$ini"
+}
+
+github_latest_tag() {
+  local repo="$1"
+  github_latest_json "$repo" | python3 -c 'import json,sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+tag = data.get("tag_name") or ""
+if tag:
+    print(tag)
+'
+}
+
+github_latest_json() {
+  local repo="$1"
+  curl -fsSL -H 'Accept: application/vnd.github+json' \
+    -H 'User-Agent: ubuntu-upd' \
+    "https://api.github.com/repos/${repo}/releases/latest"
+}
+
+# Imprime digest y URL del asset pedido. Falla si falta digest sha256.
+github_asset_digest_url() {
+  local json="$1" name="$2"
+  python3 -c '
+import json, sys
+name = sys.argv[1]
+data = json.load(sys.stdin)
+for asset in data.get("assets", []):
+    if asset.get("name") != name:
+        continue
+    digest = asset.get("digest") or ""
+    url = asset.get("browser_download_url") or ""
+    if not digest.startswith("sha256:") or not url:
+        sys.exit(2)
+    print(digest)
+    print(url)
+    sys.exit(0)
+sys.exit(1)
+' "$name" <<<"$json"
+}
+
+verify_sha256() {
+  local file="$1" digest="$2"
+  digest="${digest#sha256:}"
+  [[ "$digest" =~ ^[0-9a-fA-F]{64}$ ]] || return 1
+  (
+    cd "$(dirname "$file")"
+    printf '%s  %s\n' "$digest" "$(basename "$file")" | sha256sum -c --quiet -
+  )
+}
+
+# Extrae un zip rechazando miembros absolutos o con '..'.
+extract_zip_safe() {
+  local zip="$1" dest="$2"
+  python3 - "$zip" "$dest" <<'PY'
+import os
+import sys
+import zipfile
+
+src, dest = sys.argv[1], sys.argv[2]
+os.makedirs(dest, exist_ok=True)
+dest_real = os.path.realpath(dest)
+with zipfile.ZipFile(src) as zf:
+    for info in zf.infolist():
+        name = info.filename.replace("\\", "/")
+        if name.startswith("/") or name.startswith("../") or "/../" in f"/{name}/":
+            raise SystemExit("unsafe zip member")
+        target = os.path.realpath(os.path.join(dest, name))
+        if target != dest_real and not target.startswith(dest_real + os.sep):
+            raise SystemExit("unsafe zip member")
+    zf.extractall(dest)
+PY
+}
+
+# Extrae un tar.gz rechazando miembros absolutos o con '..'.
+extract_tar_safe() {
+  local archive="$1" dest="$2" member
+  while IFS= read -r member; do
+    member="${member#./}"
+    [[ -z "$member" ]] && continue
+    if [[ "$member" == /* || "$member" == .. || "$member" == ../* || "$member" == */../* || "$member" == */.. ]]; then
+      return 1
+    fi
+  done < <(tar -tzf "$archive")
+  tar -C "$dest" -xzf "$archive"
+}
+
+spicetify_linux_arch() {
+  case "$(uname -m)" in
+    x86_64|amd64) echo linux-amd64 ;;
+    *) return 1 ;;
+  esac
+}
+
+spicetify_is_broken() {
+  local current backup share
+  current="$(spotify_version || true)"
+  backup="$(spicetify_backup_version || true)"
+  share="$(spotify_share_dir || true)"
+
+  [[ -z "$current" ]] && return 1
+  [[ -z "$backup" || "$current" != "$backup" ]] && return 0
+  [[ ! -d "$SPICETIFY_CONFIG_DIR/CustomApps/marketplace" ]] && return 0
+  [[ -n "$share" && ! -f "$share/Apps/xpui/spicetify-routes-marketplace.js" ]] && return 0
+  return 1
+}
+
+install_marketplace() {
+  local repo json tag digest url tmp zip dest
+  repo="spicetify/marketplace"
+  json="$(github_latest_json "$repo" || true)"
+  if [[ -z "$json" ]]; then
+    repo="spicetify/spicetify-marketplace"
+    json="$(github_latest_json "$repo" || true)"
+  fi
+  [[ -n "$json" ]] || {
+    say spice_mkt_release >&2
+    return 1
+  }
+  tag="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name",""))' <<<"$json")"
+  [[ -n "$tag" ]] || return 1
+  say spice_mkt_digest "$tag"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    say spice_mkt_dry "$repo" "$tag"
+    return 0
+  fi
+  mapfile -t meta < <(github_asset_digest_url "$json" "marketplace.zip") || {
+    say spice_mkt_nodigest "$tag" >&2
+    return 1
+  }
+  digest="${meta[0]}"
+  url="${meta[1]}"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/ubuntu-upd-marketplace.XXXXXX")"
+  zip="$tmp/marketplace.zip"
+  if ! curl -fsSL -o "$zip" "$url" || ! verify_sha256 "$zip" "$digest"; then
+    say spice_mkt_bad >&2
+    rm -rf "$tmp"
+    return 1
+  fi
+  extract_zip_safe "$zip" "$tmp/extract" || {
+    rm -rf "$tmp"
+    return 1
+  }
+  dest="$SPICETIFY_CONFIG_DIR/CustomApps/marketplace"
+  mkdir -p "$SPICETIFY_CONFIG_DIR/CustomApps"
+  rm -rf "$dest"
+  if [[ -d "$tmp/extract/marketplace-dist" ]]; then
+    mv "$tmp/extract/marketplace-dist" "$dest"
+  elif [[ -d "$tmp/extract/marketplace" ]]; then
+    mv "$tmp/extract/marketplace" "$dest"
+  else
+    say spice_mkt_zip >&2
+    rm -rf "$tmp"
+    return 1
+  fi
+  rm -rf "$tmp"
+}
+
+install_spicetify_cli_release() {
+  local json tag ver arch asset digest url tmp dest_dir dest
+  json="$(github_latest_json spicetify/cli || true)"
+  [[ -n "$json" ]] || {
+    say spice_cli_release >&2
+    return 1
+  }
+  tag="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name",""))' <<<"$json")"
+  ver="${tag#v}"
+  arch="$(spicetify_linux_arch)" || {
+    say spice_cli_arch >&2
+    return 1
+  }
+  asset="spicetify-${ver}-${arch}.tar.gz"
+  say spice_cli_asset "$tag" "$asset"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    say spice_cli_dry "$asset"
+    return 0
+  fi
+  mapfile -t meta < <(github_asset_digest_url "$json" "$asset") || {
+    say spice_cli_nodigest "$tag" "$asset" >&2
+    return 1
+  }
+  digest="${meta[0]}"
+  url="${meta[1]}"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/ubuntu-upd-spicetify.XXXXXX")"
+  if ! curl -fsSL -o "$tmp/$asset" "$url" || ! verify_sha256 "$tmp/$asset" "$digest"; then
+    say spice_cli_bad >&2
+    rm -rf "$tmp"
+    return 1
+  fi
+  extract_tar_safe "$tmp/$asset" "$tmp" || {
+    say spice_cli_bad >&2
+    rm -rf "$tmp"
+    return 1
+  }
+  [[ -f "$tmp/spicetify" ]] || {
+    say spice_cli_bin >&2
+    rm -rf "$tmp"
+    return 1
+  }
+  dest="$(command -v spicetify)"
+  dest_dir="$(dirname "$dest")"
+  if [[ ! -w "$dest_dir" ]]; then
+    say spice_cli_nowrite "$dest_dir" >&2
+    rm -rf "$tmp"
+    return 1
+  fi
+  install -m 755 "$tmp/spicetify" "$dest_dir/spicetify"
+  rm -rf "$tmp"
+}
+
+update_marketplace_if_needed() {
+  local latest local_tag
+  latest="$(github_latest_tag spicetify/marketplace || true)"
+  if [[ -z "$latest" ]]; then
+    latest="$(github_latest_tag spicetify/spicetify-marketplace || true)"
+  fi
+  [[ -z "$latest" ]] && {
+    say spice_mkt_ver
+    return 1
+  }
+
+  local_tag=""
+  [[ -f "$SPICETIFY_MARKETPLACE_STAMP" ]] && local_tag="$(<"$SPICETIFY_MARKETPLACE_STAMP")"
+
+  if [[ "$local_tag" == "$latest" && -d "$SPICETIFY_CONFIG_DIR/CustomApps/marketplace" ]]; then
+    say spice_mkt_current "$latest"
+    return 0
+  fi
+
+  say spice_mkt_upd "${local_tag:-?}" "$latest"
+  install_marketplace || return 1
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    printf '%s\n' "$latest" >"$SPICETIFY_MARKETPLACE_STAMP"
+  fi
+  NEED_SPICETIFY_APPLY=1
+}
+
+# --- plugins ---
+plugin_apt() {
+  section "APT"
+  maybe_skip apt && return 0
+  run sudo apt update || { plugin_fail "$(t apt_fail_update)"; return 0; }
+  run sudo env DEBIAN_FRONTEND=noninteractive apt upgrade -y || { plugin_fail "$(t apt_fail_upgrade)"; return 0; }
+  run sudo apt autoremove -y || true
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    local pkgs
+    mapfile -t pkgs < <(dpkg -l | awk '/^rc/ { print $2 }')
+    if [[ "${#pkgs[@]}" -eq 0 ]]; then
+      say apt_no_rc
+    else
+      say apt_purge_rc "${pkgs[*]}"
+      sudo apt purge -y -- "${pkgs[@]}" || true
+    fi
+    sudo apt clean || true
+  else
+    say apt_dry_purge
+  fi
+  plugin_ok
+}
+
+plugin_flatpak() {
+  section "Flatpak"
+  maybe_skip flatpak && return 0
+  run sudo flatpak update -y || { plugin_fail "$(t flatpak_fail)"; return 0; }
+  run sudo flatpak uninstall --unused -y || true
+  plugin_ok
+}
+
+plugin_snap() {
+  section "Snap"
+  maybe_skip snap && return 0
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    killall snap-store 2>/dev/null || true
+    sleep 1
+    killall -9 snap-store 2>/dev/null || true
+  fi
+  run sudo snap refresh || { plugin_fail "$(t snap_fail)"; return 0; }
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    local name rev
+    while read -r name rev; do
+      [[ -z "$name" || -z "$rev" ]] && continue
+      say snap_remove_rev "$name" "$rev"
+      sudo snap remove "$name" --revision="$rev" || true
+    done < <(snap list --all 2>/dev/null | awk '/disabled/ { print $1, $3 }')
+  fi
+  plugin_ok
+}
+
+plugin_fwupd() {
+  section "Firmware"
+  maybe_skip fwupd && return 0
+  run fwupdmgr refresh || { plugin_fail "$(t fwupd_fail_refresh)"; return 0; }
+  run fwupdmgr get-updates || true
+  run fwupdmgr update -y --no-reboot-check || { plugin_fail "$(t fwupd_fail_update)"; return 0; }
+  plugin_ok
+}
+
+plugin_rustup() {
+  section "rustup"
+  maybe_skip rustup && return 0
+  run rustup update || { plugin_fail "$(t rustup_fail)"; return 0; }
+  plugin_ok
+}
+
+plugin_uv() {
+  section "uv"
+  maybe_skip uv && return 0
+  run uv self update || { plugin_fail "$(t uv_fail)"; return 0; }
+  plugin_ok
+}
+
+plugin_cargo() {
+  section "cargo"
+  maybe_skip cargo && return 0
+  if cargo install-update --help >/dev/null 2>&1; then
+    run cargo install-update -a || { plugin_fail "$(t cargo_fail)"; return 0; }
+    plugin_ok
+  else
+    plugin_skip "$(t cargo_no_update)"
+  fi
+}
+
+plugin_npm() {
+  section "npm"
+  maybe_skip npm && return 0
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    run npm outdated -g || true
+  else
+    run npm update -g || { plugin_fail "$(t npm_fail)"; return 0; }
+  fi
+  plugin_ok
+}
+
+plugin_pnpm() {
+  section "pnpm"
+  maybe_skip pnpm && return 0
+  run pnpm update -g || { plugin_fail "$(t pnpm_fail)"; return 0; }
+  plugin_ok
+}
+
+plugin_nvm() {
+  section "nvm"
+  maybe_skip nvm && return 0
+  echo "nvm: $(bash -c 'source "${NVM_DIR:-$HOME/.nvm}/nvm.sh" && nvm current' 2>/dev/null || t nvm_present)"
+  say nvm_no_switch
+  plugin_ok
+}
+
+plugin_pipx() {
+  section "pipx"
+  maybe_skip pipx && return 0
+  run pipx upgrade-all || { plugin_fail "$(t pipx_fail)"; return 0; }
+  plugin_ok
+}
+
+plugin_spicetify() {
+  section "Spicetify"
+  maybe_skip spicetify && return 0
+  ensure_spotify_writable || { plugin_fail "$(t spice_fail_perm)"; return 0; }
+
+  local before_cli after_cli latest_cli
+  before_cli="$(spicetify -v 2>/dev/null | tr -d '[:space:]' || true)"
+  latest_cli="$(github_latest_tag spicetify/cli || true)"
+  say spice_cli_vers "${before_cli:-?}" "${latest_cli:-?}"
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    say spice_dry_cli
+  else
+    spicetify update || true
+    after_cli="$(spicetify -v 2>/dev/null | tr -d '[:space:]' || true)"
+    if [[ -n "$latest_cli" && -n "$after_cli" && "$after_cli" != "${latest_cli#v}" && "$after_cli" != "$latest_cli" ]]; then
+      say spice_cli_reinstall "$after_cli"
+      install_spicetify_cli_release || true
+      after_cli="$(spicetify -v 2>/dev/null | tr -d '[:space:]' || true)"
+    fi
+    if [[ -n "$before_cli" && -n "$after_cli" && "$before_cli" != "$after_cli" ]]; then
+      say spice_cli_bump "$before_cli" "$after_cli"
+      NEED_SPICETIFY_APPLY=1
+    else
+      say spice_cli_same "${after_cli:-$before_cli}"
+    fi
+  fi
+
+  if ! update_marketplace_if_needed; then
+    plugin_fail "$(t spice_mkt_fail)"
+    return 0
+  fi
+
+  if spicetify_is_broken; then
+    say spice_broken
+    NEED_SPICETIFY_APPLY=1
+  fi
+
+  if [[ "$NEED_SPICETIFY_APPLY" -eq 1 ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      say spice_dry_apply
+    else
+      spicetify restore || true
+      spicetify backup apply || { plugin_fail "$(t spice_apply_fail)"; return 0; }
+      say spice_apply_ok
+    fi
+  else
+    say spice_nochange
+  fi
+  plugin_ok
+}
+
+print_status() {
+  local plugin
+  section "$(t status_title)"
+  for plugin in "${PLUGINS[@]}"; do
+    printf '  %-12s %s\n' "$(plugin_label "$plugin")" "$(status_value "$plugin")"
+  done
+  printf '  %-12s %s\n' "spotify" "$(spotify_bin >/dev/null && t yes || t not_detected)"
+}
+
+print_note_list() {
+  local title_key="$1"
+  shift
+  echo
+  say "$title_key"
+  if [[ $# -eq 0 ]]; then
+    printf '  '
+    say none
+    return 0
+  fi
+  local note
+  for note in "$@"; do
+    printf '  %s\n' "$note"
+  done
+}
+
+print_summary() {
+  section "$(t summary)"
+  say summary_counts "$OK" "$SKIPPED" "$FAILED"
+  print_note_list summary_skipped "${SKIP_NOTES[@]}"
+  print_note_list summary_failed "${FAIL_NOTES[@]}"
+
+  echo
+  say reboot
+  if [[ -f /var/run/reboot-required ]]; then
+    say reboot_needed
+    [[ -f /var/run/reboot-required.pkgs ]] && cat /var/run/reboot-required.pkgs
+  else
+    say reboot_ok
+  fi
+
+  echo
+  say apt_upgradable
+  apt list --upgradable 2>/dev/null | grep -v '^Listing' || say none
+}
+
+usage() {
+  t usage
+  printf '\n'
+}
+
+print_config_menu() {
+  local i=1 plugin detected enabled
+  echo
+  section "$(t cfg_title)"
+  say cfg_plugins
+  for plugin in "${PLUGINS[@]}"; do
+    detected="$(plugin_detected "$plugin" && t yes || t cfg_missing)"
+    enabled="$(plugin_enabled "$plugin" && t will_run || t will_not)"
+    printf '  %2d)  %-12s %-22s %s\n' "$i" "$(plugin_label "$plugin")" "$detected" "$enabled"
+    i=$((i + 1))
+  done
+  printf '   c)  %s: %s\n' "$(t cfg_confirm_update)" "$([[ "$CONFIRM_UPDATE" -eq 1 ]] && t on || t off)"
+  printf '   d)  %s: %s\n' "$(t cfg_confirm_mutate)" "$([[ "$CONFIRM_MUTATE" -eq 1 ]] && t on || t off)"
+  printf '   i)  %s: %s\n' "$(t cfg_lang)" "$UI_LANG_CFG"
+  printf '   g)  %s\n' "$(t cfg_save)"
+  printf '   0)  %s\n' "$(t cfg_quit)"
+  echo
+  say cfg_toggle
+}
+
+run_config_interactive() {
+  local choice idx plugin
+  while true; do
+    print_config_menu
+    printf '%s' "$(t cfg_prompt)"
+    read -r choice || {
+      say cfg_not_saved
+      return 1
+    }
+    case "$choice" in
+      g|G|s|S)
+        save_config
+        say cfg_saved "$USER_CONFIG_FILE"
+        return 0
+        ;;
+      0|q|Q)
+        say cfg_not_saved
+        return 1
+        ;;
+      c|C)
+        if [[ "$CONFIRM_UPDATE" -eq 1 ]]; then CONFIRM_UPDATE=0; else CONFIRM_UPDATE=1; fi
+        ;;
+      d|D)
+        if [[ "$CONFIRM_MUTATE" -eq 1 ]]; then CONFIRM_MUTATE=0; else CONFIRM_MUTATE=1; fi
+        ;;
+      i|I)
+        case "$UI_LANG_CFG" in
+          auto) UI_LANG_CFG=es ;;
+          es) UI_LANG_CFG=en ;;
+          *) UI_LANG_CFG=auto ;;
+        esac
+        ;;
+      *)
+        if [[ "$choice" =~ ^[0-9]+$ ]] && ((choice >= 1 && choice <= ${#PLUGINS[@]})); then
+          idx=$((choice - 1))
+          plugin="${PLUGINS[$idx]}"
+          if plugin_enabled "$plugin"; then
+            set_plugin_enabled "$plugin" 0
+          else
+            set_plugin_enabled "$plugin" 1
+          fi
+        else
+          say cfg_invalid
+        fi
+        ;;
+    esac
+  done
+}
+
+cmd_config() {
+  if [[ ! -t 0 || ! -t 1 ]]; then
+    say cfg_need_tty
+    print_config
+    return 0
+  fi
+  run_config_interactive
+}
+
+run_update() {
+  local action first=1
+  print_intro
+  while true; do
+    if [[ "$first" -eq 1 ]]; then
+      print_legend
+      first=0
+    fi
+    print_status
+    action="$(ask_update_or_modify)"
+    case "$action" in
+      modify)
+        if ! run_config_interactive; then
+          load_config
+          apply_runtime_overrides
+        fi
+        ;;
+      update)
+        break
+        ;;
+      *)
+        say cancelled
+        exit 0
+        ;;
+    esac
+  done
+
+  if [[ "$CONFIRM_MUTATE" -eq 1 && "$ASSUME_YES" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
+    say mutate_warn_1
+    say mutate_warn_2
+  fi
+  if ! confirm_mutate; then
+    say cancelled
+    exit 0
+  fi
+
+  plugin_apt
+  plugin_flatpak
+  plugin_snap
+  plugin_fwupd
+  plugin_rustup
+  plugin_uv
+  plugin_cargo
+  plugin_npm
+  plugin_pnpm
+  plugin_nvm
+  plugin_pipx
+  plugin_spicetify
+  print_summary
+
+  section "$(t done_title)"
+  say done
+  [[ "$FAILED" -eq 0 ]]
+}
+
+apply_runtime_overrides() {
+  if [[ "${UI_LANG:-}" == "es" || "${UI_LANG:-}" == "en" || "${UI_LANG:-}" == "auto" ]]; then
+    UI_LANG_CFG="$UI_LANG"
+  fi
+}
+
+init_messages
+load_config
+apply_runtime_overrides
+
+# --- args ---
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h|--help|help) usage; exit 0 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -y|--yes) ASSUME_YES=1; shift ;;
+    status) STATUS_ONLY=1; shift ;;
+    update) shift ;;
+    config|configure) CONFIG_ONLY=1; shift ;;
+    *) say unknown_opt "$1" >&2; usage >&2; exit 1 ;;
+  esac
+done
+
+if [[ "$STATUS_ONLY" -eq 1 ]]; then
+  print_intro
+  print_legend
+  print_status
+  exit 0
+fi
+
+if [[ "$CONFIG_ONLY" -eq 1 ]]; then
+  cmd_config
+  exit $?
+fi
+
+run_update

@@ -1,0 +1,16 @@
+Source: ubuntu-upd
+Section: utils
+Priority: optional
+Maintainer: alanjmrt94 <alanjmartinez94@gmail.com>
+Build-Depends: debhelper-compat (= 13), make, man-db
+Standards-Version: 4.6.2
+Homepage: https://launchpad.net/~alanjmrt94/+archive/ubuntu/ubuntu-tools
+Rules-Requires-Root: no
+
+Package: ubuntu-upd
+Architecture: all
+Depends: ${misc:Depends}, apt, sudo, curl, ca-certificates, python3
+Recommends: flatpak, snapd, fwupd
+Description: Update APT, Flatpak, Snap, firmware and common user tools
+ System updater for Ubuntu. Detects installed plugins and optional
+ aliases: upd, update.

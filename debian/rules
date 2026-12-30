@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	@# Script bash; sin compilación
+
+override_dh_auto_install:
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/ubuntu-upd PREFIX=/usr
+
+override_dh_auto_test:
+	$(MAKE) check

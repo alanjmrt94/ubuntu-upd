@@ -1,0 +1,61 @@
+# Agente / IDE local (nunca al remoto público)
+.cursor/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.orig
+*.rej
+
+# Entorno / secretos
+.env
+.env.*
+!.env.example
+.env-backup
+*.secret
+*.secret.asc
+secrets/
+
+# Build / dist
+build/
+dist/
+tmp/
+*.log
+.cache/
+
+# Paquetes y artefactos Debian (raíz, padre o dist/)
+*.deb
+*.ddeb
+*.dsc
+*.changes
+*.build
+*.buildinfo
+*.tar.gz
+*.tar.xz
+*.upload
+*.debhelper.log
+debian/files
+debian/.debhelper/
+debian/ubuntu-upd/
+debian/ubuntu-upd.substvars
+debian/debhelper-build-stamp
+debian/tmp/
+
+# Restos dpkg-buildpackage / debsign
+ubuntu-upd_*.build
+ubuntu-upd_*.buildinfo
+ubuntu-upd_*.changes
+ubuntu-upd_*.dsc
+ubuntu-upd_*.tar.*
+ubuntu-upd_*.upload
+ubuntu-upd-dbgsym_*
+
+# Helpers / harness local (no CI)
+scripts/ppa-release-series.sh
+scripts/build-deb.sh
+tests/vm/
+tests/docker/
+*.iso
+*.iso.part
