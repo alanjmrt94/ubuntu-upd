@@ -54,6 +54,7 @@ ubuntu-upd-dbgsym_*
 
 # Helpers / harness local (no CI)
 scripts/ppa-release-series.sh
+scripts/ppa-debhelper-compat.sh
 scripts/build-deb.sh
 tests/vm/
 tests/docker/

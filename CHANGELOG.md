@@ -1,44 +1,48 @@
 # Changelog
 
+Spanish notes: [CHANGELOG-es.md](CHANGELOG-es.md).
+
 ## 0.3.2 — 2026-12-30
 
-- Arranque: intro breve, versión, leyenda del listado y título «Configuración actual».
-- El prompt inicial pasa a `s/N/m` (Enter cancela; `m` modifica).
-- Listado: `ignorado (no detectado)` si está habilitado pero no instalado; `no` si está apagado en la config.
-- Confirmación de mutación: `a` / `always` / `siempre` guarda `CONFIRM_MUTATE=0`.
-- Al final, debajo de los conteos, lista breve de omitidos y fallidos con el motivo.
-- `apt purge` de residuales usa argv, sin word-split.
-- La config de usuario queda `0700` / `0600`.
-- Extracción de zip/tar de Marketplace y Spicetify rechaza zip-slip.
-- Man pages en inglés y español. Publicado en el PPA `ubuntu-tools`.
+- Startup: short intro, version, listing legend and “Current configuration” title.
+- The initial prompt becomes `s/N/m` (Enter cancels; `m` modifies).
+- Listing: `ignored (not detected)` if enabled but not installed; `no` if turned off in the config.
+- Mutation confirmation: `a` / `always` / `siempre` stores `CONFIRM_MUTATE=0`.
+- At the end, under the counts, a short list of skipped and failed items with the reason.
+- Residual `apt purge` uses argv, with no word-split.
+- User config is `0700` / `0600`.
+- Marketplace and Spicetify zip/tar extraction rejects zip-slip.
+- Man pages in English and Spanish. Published on the `ubuntu-tools` PPA.
+- Next local packaging: `debhelper-compat` 13 by default and 12 only on the Focal source (`0.3.2-2`). Not uploaded yet.
+- Release notes: English in `CHANGELOG.md`, Spanish in `CHANGELOG-es.md`.
 
 ## 0.3.1 — 2026-12-29
 
 - `set -euo pipefail`.
-- La versión de Spotify sale de dpkg / flatpak info / snap list, sin lanzar el cliente.
-- GitHub `tag_name` se lee con Python, no con `sed`.
-- Si falta `cargo-update`, el plugin queda omitido (no OK).
-- `curl`, `ca-certificates` y `python3` pasan a Depends (Spicetify / API).
-- El alias `update` queda desactivado por defecto (`ENABLE_UPDATE_ALIAS=0`).
-- nvm sigue sin cambiar de versión Node a propósito.
+- Spotify version comes from dpkg / flatpak info / snap list, without launching the client.
+- GitHub `tag_name` is read with Python, not `sed`.
+- If `cargo-update` is missing, the plugin is skipped (not OK).
+- `curl`, `ca-certificates` and `python3` move to Depends (Spicetify / API).
+- The `update` alias stays off by default (`ENABLE_UPDATE_ALIAS=0`).
+- nvm still does not change the Node version on purpose.
 
 ## 0.3.0 — 2026-12-28
 
-- Prompt inicial `S/n/m`: actualizar, cancelar o modificar.
-- `ubuntu-upd config` y config persistente de plugins/confirmaciones.
-- Estado: `no (no detectado)` si el plugin no está instalado.
-- UI en español/inglés según el idioma del sistema.
+- Initial prompt `S/n/m`: update, cancel or modify.
+- `ubuntu-upd config` and persistent plugin/confirmation config.
+- Status: `no (not detected)` if the plugin is not installed.
+- UI in Spanish/English according to the system language.
 
 ## 0.2.0 — 2026-12-28
 
-- Plugins detectados; skip si no están instalados.
-- `--dry-run`, `--yes` y `status`.
-- Spicetify: CLI + Marketplace desde releases pineados, con digest sha256 de GitHub. Sin `curl | sh`.
+- Detected plugins; skip if they are not installed.
+- `--dry-run`, `--yes` and `status`.
+- Spicetify: CLI + Marketplace from pinned releases, with GitHub sha256 digest. No `curl | sh`.
 - Toolchains: cargo, npm, pnpm, nvm, pipx.
-- El `.deb` instala aliases.
+- The `.deb` installs aliases.
 
 ## 0.1.0 — 2026-12-24
 
-- Renombre de `upd` a `ubuntu-upd`.
-- Alias configurables `upd` y `update`.
-- Primera versión de trabajo.
+- Rename from `upd` to `ubuntu-upd`.
+- Configurable aliases `upd` and `update`.
+- First working version.

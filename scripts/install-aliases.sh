@@ -15,11 +15,26 @@ ALIASES=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --prefix) PREFIX="$2"; shift 2 ;;
-    --package) PACKAGE="$2"; shift 2 ;;
-    --canonical) CANONICAL="$2"; shift 2 ;;
-    --aliases) ALIASES="$2"; shift 2 ;;
-    *) echo "Opción desconocida: $1" >&2; exit 1 ;;
+  --prefix)
+    PREFIX="$2"
+    shift 2
+    ;;
+  --package)
+    PACKAGE="$2"
+    shift 2
+    ;;
+  --canonical)
+    CANONICAL="$2"
+    shift 2
+    ;;
+  --aliases)
+    ALIASES="$2"
+    shift 2
+    ;;
+  *)
+    echo "Opción desconocida: $1" >&2
+    exit 1
+    ;;
   esac
 done
 
@@ -74,32 +89,32 @@ mkdir -p "$bindir"
 for alias in $ALIASES; do
   dest="$bindir/$alias"
   case "$action" in
-    install)
-      if ! alias_enabled "$alias"; then
-        echo "Alias $alias deshabilitado por configuración; se omite"
-        continue
-      fi
-      if [[ -e "$dest" || -L "$dest" ]]; then
-        if ours_alias "$dest"; then
-          ln -sfn "$(basename "$CANONICAL")" "$dest"
-          echo "Alias $alias actualizado -> $(basename "$CANONICAL")"
-        else
-          echo "AVISO: no se crea alias $alias; ya existe $dest y no pertenece a $PACKAGE" >&2
-        fi
-        continue
-      fi
-      ln -s "$(basename "$CANONICAL")" "$dest"
-      echo "Alias $alias -> $(basename "$CANONICAL")"
-      ;;
-    remove)
+  install)
+    if ! alias_enabled "$alias"; then
+      echo "Alias $alias deshabilitado por configuración; se omite"
+      continue
+    fi
+    if [[ -e "$dest" || -L "$dest" ]]; then
       if ours_alias "$dest"; then
-        rm -f "$dest"
-        echo "Alias $alias eliminado"
+        ln -sfn "$(basename "$CANONICAL")" "$dest"
+        echo "Alias $alias actualizado -> $(basename "$CANONICAL")"
+      else
+        echo "AVISO: no se crea alias $alias; ya existe $dest y no pertenece a $PACKAGE" >&2
       fi
-      ;;
-    *)
-      echo "Acción desconocida: $action" >&2
-      exit 1
-      ;;
+      continue
+    fi
+    ln -s "$(basename "$CANONICAL")" "$dest"
+    echo "Alias $alias -> $(basename "$CANONICAL")"
+    ;;
+  remove)
+    if ours_alias "$dest"; then
+      rm -f "$dest"
+      echo "Alias $alias eliminado"
+    fi
+    ;;
+  *)
+    echo "Acción desconocida: $action" >&2
+    exit 1
+    ;;
   esac
 done

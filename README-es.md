@@ -56,6 +56,10 @@ Si esta herramienta te sirve, podés apoyar el trabajo acá:
 
 [https://cafecito.app/alanjmrt94](https://cafecito.app/alanjmrt94)
 
+## Novedades
+
+Todas las versiones, cambios y correcciones: **[CHANGELOG-es.md](CHANGELOG-es.md)**. Inglés: [CHANGELOG.md](CHANGELOG.md).
+
 ## Licencia
 
 [MIT](LICENSE)

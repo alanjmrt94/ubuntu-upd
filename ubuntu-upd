@@ -288,8 +288,8 @@ current_lang() {
   fi
   loc="${loc,,}"
   case "$loc" in
-    es*) printf 'es\n' ;;
-    *) printf 'en\n' ;;
+  es*) printf 'es\n' ;;
+  *) printf 'en\n' ;;
   esac
 }
 
@@ -327,8 +327,7 @@ app_version() {
     "$SCRIPT_DIR/VERSION" \
     "$SCRIPT_DIR/../share/doc/ubuntu-upd/VERSION" \
     "/usr/local/share/doc/ubuntu-upd/VERSION" \
-    "/usr/share/doc/ubuntu-upd/VERSION"
-  do
+    "/usr/share/doc/ubuntu-upd/VERSION"; do
     if [[ -f "$cand" ]]; then
       tr -d '[:space:]' <"$cand"
       printf '\n'
@@ -367,36 +366,36 @@ run() {
 # --- config ---
 plugin_enable_var() {
   case "$1" in
-    apt) printf 'ENABLE_APT\n' ;;
-    flatpak) printf 'ENABLE_FLATPAK\n' ;;
-    snap) printf 'ENABLE_SNAP\n' ;;
-    fwupd) printf 'ENABLE_FWUPD\n' ;;
-    rustup) printf 'ENABLE_RUSTUP\n' ;;
-    uv) printf 'ENABLE_UV\n' ;;
-    cargo) printf 'ENABLE_CARGO\n' ;;
-    npm) printf 'ENABLE_NPM\n' ;;
-    pnpm) printf 'ENABLE_PNPM\n' ;;
-    nvm) printf 'ENABLE_NVM\n' ;;
-    pipx) printf 'ENABLE_PIPX\n' ;;
-    spicetify) printf 'ENABLE_SPICETIFY\n' ;;
+  apt) printf 'ENABLE_APT\n' ;;
+  flatpak) printf 'ENABLE_FLATPAK\n' ;;
+  snap) printf 'ENABLE_SNAP\n' ;;
+  fwupd) printf 'ENABLE_FWUPD\n' ;;
+  rustup) printf 'ENABLE_RUSTUP\n' ;;
+  uv) printf 'ENABLE_UV\n' ;;
+  cargo) printf 'ENABLE_CARGO\n' ;;
+  npm) printf 'ENABLE_NPM\n' ;;
+  pnpm) printf 'ENABLE_PNPM\n' ;;
+  nvm) printf 'ENABLE_NVM\n' ;;
+  pipx) printf 'ENABLE_PIPX\n' ;;
+  spicetify) printf 'ENABLE_SPICETIFY\n' ;;
   esac
 }
 
 plugin_label() {
   case "$1" in
-    apt) printf 'apt\n' ;;
-    flatpak) printf 'flatpak\n' ;;
-    snap) printf 'snap\n' ;;
-    fwupd) printf 'fwupdmgr\n' ;;
-    rustup) printf 'rustup\n' ;;
-    uv) printf 'uv\n' ;;
-    cargo) printf 'cargo\n' ;;
-    npm) printf 'npm\n' ;;
-    pnpm) printf 'pnpm\n' ;;
-    nvm) printf 'nvm\n' ;;
-    pipx) printf 'pipx\n' ;;
-    spicetify) printf 'spicetify\n' ;;
-    *) printf '%s\n' "$1" ;;
+  apt) printf 'apt\n' ;;
+  flatpak) printf 'flatpak\n' ;;
+  snap) printf 'snap\n' ;;
+  fwupd) printf 'fwupdmgr\n' ;;
+  rustup) printf 'rustup\n' ;;
+  uv) printf 'uv\n' ;;
+  cargo) printf 'cargo\n' ;;
+  npm) printf 'npm\n' ;;
+  pnpm) printf 'pnpm\n' ;;
+  nvm) printf 'nvm\n' ;;
+  pipx) printf 'pipx\n' ;;
+  spicetify) printf 'spicetify\n' ;;
+  *) printf '%s\n' "$1" ;;
   esac
 }
 
@@ -415,16 +414,16 @@ set_plugin_enabled() {
 apply_kv() {
   local key="$1" val="$2"
   case "$key" in
-    UI_LANG)
-      case "$val" in
-        auto|es|en) UI_LANG_CFG="$val" ;;
-      esac
-      ;;
-    CONFIRM_UPDATE|CONFIRM_MUTATE|ENABLE_APT|ENABLE_FLATPAK|ENABLE_SNAP|ENABLE_FWUPD|ENABLE_RUSTUP|ENABLE_UV|ENABLE_CARGO|ENABLE_NPM|ENABLE_PNPM|ENABLE_NVM|ENABLE_PIPX|ENABLE_SPICETIFY)
-      if [[ "$val" == "0" || "$val" == "1" ]]; then
-        printf -v "$key" '%s' "$val"
-      fi
-      ;;
+  UI_LANG)
+    case "$val" in
+    auto | es | en) UI_LANG_CFG="$val" ;;
+    esac
+    ;;
+  CONFIRM_UPDATE | CONFIRM_MUTATE | ENABLE_APT | ENABLE_FLATPAK | ENABLE_SNAP | ENABLE_FWUPD | ENABLE_RUSTUP | ENABLE_UV | ENABLE_CARGO | ENABLE_NPM | ENABLE_PNPM | ENABLE_NVM | ENABLE_PIPX | ENABLE_SPICETIFY)
+    if [[ "$val" == "0" || "$val" == "1" ]]; then
+      printf -v "$key" '%s' "$val"
+    fi
+    ;;
   esac
 }
 
@@ -512,19 +511,19 @@ spotify_bin() {
 
 plugin_detected() {
   case "$1" in
-    apt) have apt ;;
-    flatpak) have flatpak ;;
-    snap) have snap ;;
-    fwupd) have fwupdmgr ;;
-    rustup) have rustup ;;
-    uv) have uv ;;
-    cargo) have cargo ;;
-    npm) have npm ;;
-    pnpm) have pnpm ;;
-    nvm) [[ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]] ;;
-    pipx) have pipx ;;
-    spicetify) have spicetify && spotify_bin >/dev/null ;;
-    *) return 1 ;;
+  apt) have apt ;;
+  flatpak) have flatpak ;;
+  snap) have snap ;;
+  fwupd) have fwupdmgr ;;
+  rustup) have rustup ;;
+  uv) have uv ;;
+  cargo) have cargo ;;
+  npm) have npm ;;
+  pnpm) have pnpm ;;
+  nvm) [[ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]] ;;
+  pipx) have pipx ;;
+  spicetify) have spicetify && spotify_bin >/dev/null ;;
+  *) return 1 ;;
   esac
 }
 
@@ -554,29 +553,29 @@ normalize_ans() {
 
 is_yes() {
   case "$(normalize_ans "$1")" in
-    s|si|sí|y|yes) return 0 ;;
-    *) return 1 ;;
+  s | si | sí | y | yes) return 0 ;;
+  *) return 1 ;;
   esac
 }
 
 is_no() {
   case "$(normalize_ans "$1")" in
-    n|no) return 0 ;;
-    *) return 1 ;;
+  n | no) return 0 ;;
+  *) return 1 ;;
   esac
 }
 
 is_modify() {
   case "$(normalize_ans "$1")" in
-    m|mod|modificar|modify|config) return 0 ;;
-    *) return 1 ;;
+  m | mod | modificar | modify | config) return 0 ;;
+  *) return 1 ;;
   esac
 }
 
 is_always() {
   case "$(normalize_ans "$1")" in
-    a|always|siempre) return 0 ;;
-    *) return 1 ;;
+  a | always | siempre) return 0 ;;
+  *) return 1 ;;
   esac
 }
 
@@ -668,8 +667,7 @@ spotify_share_dir() {
   fi
   for cand in \
     "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/app/com.spotify.Client/current/active/files/extra/share/spotify" \
-    "/var/lib/flatpak/app/com.spotify.Client/current/active/files/extra/share/spotify"
-  do
+    "/var/lib/flatpak/app/com.spotify.Client/current/active/files/extra/share/spotify"; do
     if [[ -d "$cand" ]]; then
       echo "$cand"
       return 0
@@ -698,27 +696,33 @@ ensure_spotify_writable() {
 
 spotify_version() {
   local bin ver=""
-  bin="$(spotify_bin)" || { echo ""; return; }
+  bin="$(spotify_bin)" || {
+    echo ""
+    return
+  }
   case "$bin" in
-    flatpak:*)
-      ver="$(flatpak info --show-version com.spotify.Client 2>/dev/null || true)"
-      ;;
-    snap:*)
-      ver="$(snap list spotify 2>/dev/null | awk 'NR==2 { print $2 }')"
-      ;;
-    *)
-      ver="$(dpkg-query -W -f='${Version}' spotify-client 2>/dev/null || true)"
-      if [[ -z "$ver" ]]; then
-        ver="$(dpkg-query -W -f='${Version}' spotify 2>/dev/null || true)"
-      fi
-      ;;
+  flatpak:*)
+    ver="$(flatpak info --show-version com.spotify.Client 2>/dev/null || true)"
+    ;;
+  snap:*)
+    ver="$(snap list spotify 2>/dev/null | awk 'NR==2 { print $2 }')"
+    ;;
+  *)
+    ver="$(dpkg-query -W -f='${Version}' spotify-client 2>/dev/null || true)"
+    if [[ -z "$ver" ]]; then
+      ver="$(dpkg-query -W -f='${Version}' spotify 2>/dev/null || true)"
+    fi
+    ;;
   esac
   printf '%s\n' "$ver"
 }
 
 spicetify_backup_version() {
   local ini="$SPICETIFY_CONFIG_DIR/config-xpui.ini"
-  [[ -f "$ini" ]] || { echo ""; return; }
+  [[ -f "$ini" ]] || {
+    echo ""
+    return
+  }
   awk -F' *= *' '
     /^\[Backup\]/ { in_backup=1; next }
     /^\[/ { in_backup=0 }
@@ -815,8 +819,8 @@ extract_tar_safe() {
 
 spicetify_linux_arch() {
   case "$(uname -m)" in
-    x86_64|amd64) echo linux-amd64 ;;
-    *) return 1 ;;
+  x86_64 | amd64) echo linux-amd64 ;;
+  *) return 1 ;;
   esac
 }
 
@@ -967,8 +971,14 @@ update_marketplace_if_needed() {
 plugin_apt() {
   section "APT"
   maybe_skip apt && return 0
-  run sudo apt update || { plugin_fail "$(t apt_fail_update)"; return 0; }
-  run sudo env DEBIAN_FRONTEND=noninteractive apt upgrade -y || { plugin_fail "$(t apt_fail_upgrade)"; return 0; }
+  run sudo apt update || {
+    plugin_fail "$(t apt_fail_update)"
+    return 0
+  }
+  run sudo env DEBIAN_FRONTEND=noninteractive apt upgrade -y || {
+    plugin_fail "$(t apt_fail_upgrade)"
+    return 0
+  }
   run sudo apt autoremove -y || true
   if [[ "$DRY_RUN" -eq 0 ]]; then
     local pkgs
@@ -989,7 +999,10 @@ plugin_apt() {
 plugin_flatpak() {
   section "Flatpak"
   maybe_skip flatpak && return 0
-  run sudo flatpak update -y || { plugin_fail "$(t flatpak_fail)"; return 0; }
+  run sudo flatpak update -y || {
+    plugin_fail "$(t flatpak_fail)"
+    return 0
+  }
   run sudo flatpak uninstall --unused -y || true
   plugin_ok
 }
@@ -1002,7 +1015,10 @@ plugin_snap() {
     sleep 1
     killall -9 snap-store 2>/dev/null || true
   fi
-  run sudo snap refresh || { plugin_fail "$(t snap_fail)"; return 0; }
+  run sudo snap refresh || {
+    plugin_fail "$(t snap_fail)"
+    return 0
+  }
   if [[ "$DRY_RUN" -eq 0 ]]; then
     local name rev
     while read -r name rev; do
@@ -1017,23 +1033,35 @@ plugin_snap() {
 plugin_fwupd() {
   section "Firmware"
   maybe_skip fwupd && return 0
-  run fwupdmgr refresh || { plugin_fail "$(t fwupd_fail_refresh)"; return 0; }
+  run fwupdmgr refresh || {
+    plugin_fail "$(t fwupd_fail_refresh)"
+    return 0
+  }
   run fwupdmgr get-updates || true
-  run fwupdmgr update -y --no-reboot-check || { plugin_fail "$(t fwupd_fail_update)"; return 0; }
+  run fwupdmgr update -y --no-reboot-check || {
+    plugin_fail "$(t fwupd_fail_update)"
+    return 0
+  }
   plugin_ok
 }
 
 plugin_rustup() {
   section "rustup"
   maybe_skip rustup && return 0
-  run rustup update || { plugin_fail "$(t rustup_fail)"; return 0; }
+  run rustup update || {
+    plugin_fail "$(t rustup_fail)"
+    return 0
+  }
   plugin_ok
 }
 
 plugin_uv() {
   section "uv"
   maybe_skip uv && return 0
-  run uv self update || { plugin_fail "$(t uv_fail)"; return 0; }
+  run uv self update || {
+    plugin_fail "$(t uv_fail)"
+    return 0
+  }
   plugin_ok
 }
 
@@ -1041,7 +1069,10 @@ plugin_cargo() {
   section "cargo"
   maybe_skip cargo && return 0
   if cargo install-update --help >/dev/null 2>&1; then
-    run cargo install-update -a || { plugin_fail "$(t cargo_fail)"; return 0; }
+    run cargo install-update -a || {
+      plugin_fail "$(t cargo_fail)"
+      return 0
+    }
     plugin_ok
   else
     plugin_skip "$(t cargo_no_update)"
@@ -1054,7 +1085,10 @@ plugin_npm() {
   if [[ "$DRY_RUN" -eq 1 ]]; then
     run npm outdated -g || true
   else
-    run npm update -g || { plugin_fail "$(t npm_fail)"; return 0; }
+    run npm update -g || {
+      plugin_fail "$(t npm_fail)"
+      return 0
+    }
   fi
   plugin_ok
 }
@@ -1062,7 +1096,10 @@ plugin_npm() {
 plugin_pnpm() {
   section "pnpm"
   maybe_skip pnpm && return 0
-  run pnpm update -g || { plugin_fail "$(t pnpm_fail)"; return 0; }
+  run pnpm update -g || {
+    plugin_fail "$(t pnpm_fail)"
+    return 0
+  }
   plugin_ok
 }
 
@@ -1077,14 +1114,20 @@ plugin_nvm() {
 plugin_pipx() {
   section "pipx"
   maybe_skip pipx && return 0
-  run pipx upgrade-all || { plugin_fail "$(t pipx_fail)"; return 0; }
+  run pipx upgrade-all || {
+    plugin_fail "$(t pipx_fail)"
+    return 0
+  }
   plugin_ok
 }
 
 plugin_spicetify() {
   section "Spicetify"
   maybe_skip spicetify && return 0
-  ensure_spotify_writable || { plugin_fail "$(t spice_fail_perm)"; return 0; }
+  ensure_spotify_writable || {
+    plugin_fail "$(t spice_fail_perm)"
+    return 0
+  }
 
   local before_cli after_cli latest_cli
   before_cli="$(spicetify -v 2>/dev/null | tr -d '[:space:]' || true)"
@@ -1124,7 +1167,10 @@ plugin_spicetify() {
       say spice_dry_apply
     else
       spicetify restore || true
-      spicetify backup apply || { plugin_fail "$(t spice_apply_fail)"; return 0; }
+      spicetify backup apply || {
+        plugin_fail "$(t spice_apply_fail)"
+        return 0
+      }
       say spice_apply_ok
     fi
   else
@@ -1213,41 +1259,41 @@ run_config_interactive() {
       return 1
     }
     case "$choice" in
-      g|G|s|S)
-        save_config
-        say cfg_saved "$USER_CONFIG_FILE"
-        return 0
-        ;;
-      0|q|Q)
-        say cfg_not_saved
-        return 1
-        ;;
-      c|C)
-        if [[ "$CONFIRM_UPDATE" -eq 1 ]]; then CONFIRM_UPDATE=0; else CONFIRM_UPDATE=1; fi
-        ;;
-      d|D)
-        if [[ "$CONFIRM_MUTATE" -eq 1 ]]; then CONFIRM_MUTATE=0; else CONFIRM_MUTATE=1; fi
-        ;;
-      i|I)
-        case "$UI_LANG_CFG" in
-          auto) UI_LANG_CFG=es ;;
-          es) UI_LANG_CFG=en ;;
-          *) UI_LANG_CFG=auto ;;
-        esac
-        ;;
-      *)
-        if [[ "$choice" =~ ^[0-9]+$ ]] && ((choice >= 1 && choice <= ${#PLUGINS[@]})); then
-          idx=$((choice - 1))
-          plugin="${PLUGINS[$idx]}"
-          if plugin_enabled "$plugin"; then
-            set_plugin_enabled "$plugin" 0
-          else
-            set_plugin_enabled "$plugin" 1
-          fi
+    g | G | s | S)
+      save_config
+      say cfg_saved "$USER_CONFIG_FILE"
+      return 0
+      ;;
+    0 | q | Q)
+      say cfg_not_saved
+      return 1
+      ;;
+    c | C)
+      if [[ "$CONFIRM_UPDATE" -eq 1 ]]; then CONFIRM_UPDATE=0; else CONFIRM_UPDATE=1; fi
+      ;;
+    d | D)
+      if [[ "$CONFIRM_MUTATE" -eq 1 ]]; then CONFIRM_MUTATE=0; else CONFIRM_MUTATE=1; fi
+      ;;
+    i | I)
+      case "$UI_LANG_CFG" in
+      auto) UI_LANG_CFG=es ;;
+      es) UI_LANG_CFG=en ;;
+      *) UI_LANG_CFG=auto ;;
+      esac
+      ;;
+    *)
+      if [[ "$choice" =~ ^[0-9]+$ ]] && ((choice >= 1 && choice <= ${#PLUGINS[@]})); then
+        idx=$((choice - 1))
+        plugin="${PLUGINS[$idx]}"
+        if plugin_enabled "$plugin"; then
+          set_plugin_enabled "$plugin" 0
         else
-          say cfg_invalid
+          set_plugin_enabled "$plugin" 1
         fi
-        ;;
+      else
+        say cfg_invalid
+      fi
+      ;;
     esac
   done
 }
@@ -1272,19 +1318,19 @@ run_update() {
     print_status
     action="$(ask_update_or_modify)"
     case "$action" in
-      modify)
-        if ! run_config_interactive; then
-          load_config
-          apply_runtime_overrides
-        fi
-        ;;
-      update)
-        break
-        ;;
-      *)
-        say cancelled
-        exit 0
-        ;;
+    modify)
+      if ! run_config_interactive; then
+        load_config
+        apply_runtime_overrides
+      fi
+      ;;
+    update)
+      break
+      ;;
+    *)
+      say cancelled
+      exit 0
+      ;;
     esac
   done
 
@@ -1312,7 +1358,7 @@ run_update() {
   print_summary
 
   section "$(t done_title)"
-  say done
+  say "done"
   [[ "$FAILED" -eq 0 ]]
 }
 
@@ -1329,13 +1375,32 @@ apply_runtime_overrides
 # --- args ---
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -h|--help|help) usage; exit 0 ;;
-    --dry-run) DRY_RUN=1; shift ;;
-    -y|--yes) ASSUME_YES=1; shift ;;
-    status) STATUS_ONLY=1; shift ;;
-    update) shift ;;
-    config|configure) CONFIG_ONLY=1; shift ;;
-    *) say unknown_opt "$1" >&2; usage >&2; exit 1 ;;
+  -h | --help | help)
+    usage
+    exit 0
+    ;;
+  --dry-run)
+    DRY_RUN=1
+    shift
+    ;;
+  -y | --yes)
+    ASSUME_YES=1
+    shift
+    ;;
+  status)
+    STATUS_ONLY=1
+    shift
+    ;;
+  update) shift ;;
+  config | configure)
+    CONFIG_ONLY=1
+    shift
+    ;;
+  *)
+    say unknown_opt "$1" >&2
+    usage >&2
+    exit 1
+    ;;
   esac
 done
 
